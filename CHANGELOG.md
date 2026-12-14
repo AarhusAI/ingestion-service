@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog], and this project adheres to [Semantic
 
 ## [Unreleased]
 
+## [0.0.11] - 2026-12-14
+
 - `EXTRACTION_ENGINE=auto` now routes a PDF to `vision-llm` (profile `general`, signal `occluded`) when a later opaque
   rectangle or image covers visible text (white-box correction, fake redaction). Text extractors keep the covered
   text. The route needs `VISION_LLM_API_BASE_URL` and at most `VISION_LLM_MAX_PAGES` pages; otherwise the default
