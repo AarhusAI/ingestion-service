@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog], and this project adheres to [Semantic
 
 ## [Unreleased]
 
+- `EXTRACTION_ENGINE=auto` now routes a PDF to `vision-llm` (profile `general`, signal `occluded`) when a later opaque
+  rectangle or image covers visible text (white-box correction, fake redaction). Text extractors keep the covered
+  text. The route needs `VISION_LLM_API_BASE_URL` and at most `VISION_LLM_MAX_PAGES` pages; otherwise the default
+  engine runs and a warning is logged.
+- PDFium calls (the new PDF scan and the page renders) now run one at a time, because PDFium is not thread-safe.
+
 ## [0.0.10] - 2026-11-03
 
 - Sparse vectors now use Qdrant's IDF modifier (required for BM42 scoring). New collections get it at creation;

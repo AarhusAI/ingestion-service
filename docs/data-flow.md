@@ -140,8 +140,8 @@ The `meta` dict that flows into the pipeline carries:
 The cached pipeline has one fixed converter slot, so the per-document engine
 decision lives _inside_ a routing converter. It builds one inner converter per
 routable engine at startup, then classifies and delegates per source.
-Classification looks at `.csv`/`.tsv` (by extension) and `.docx` (by content);
-everything else takes the default route.
+Classification looks at `.csv`/`.tsv` (by extension), `.docx` (by content) and
+`.pdf` (by paint order); everything else takes the default route.
 
 ```mermaid
 flowchart TD
@@ -149,7 +149,11 @@ flowchart TD
     CLS --> CSVX{"suffix .csv / .tsv?"}
     CSVX -->|yes| CSV["engine = csv<br/>signal = csv<br/>(row-per-chunk splitting)"]
     CSVX -->|no| EXT{"suffix == .docx?"}
-    EXT -->|no| DEF["signal = default"]
+    EXT -->|no| PDFX{"suffix == .pdf?"}
+    PDFX -->|no| DEF["signal = default"]
+    PDFX -->|yes| OCC{"occluded signal:<br/>text covered by a later opaque fill,<br/>vision endpoint set AND<br/>≤ VISION_LLM_MAX_PAGES pages?"}
+    OCC -->|yes| VIS["engine = vision-llm<br/>signal = occluded<br/>profile = general"]
+    OCC -->|no| DEF
 
     EXT -->|yes| TB{"textbox signal:<br/>≥ 20 shape/textbox text units<br/>AND ≥ 2× more text in shapes<br/>than in the body?"}
     TB -->|yes| DIAG["engine = hybrid-diagram<br/>signal = textbox<br/>profile = diagram-topology"]
@@ -161,6 +165,7 @@ flowchart TD
     DIAG --> HYB["route → hybrid-diagram"]
     DIAGR --> HYB
     CSV --> STAMP
+    VIS --> STAMP
 
     KRZ --> STAMP["stamp meta.extraction_engine<br/>+ meta.extraction_route<br/>{signal, ...metrics}"]
     HYB --> STAMP

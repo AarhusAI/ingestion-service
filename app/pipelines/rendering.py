@@ -20,6 +20,7 @@ import io
 import logging
 import math
 import mimetypes
+import threading
 from functools import lru_cache
 from pathlib import Path
 
@@ -32,6 +33,10 @@ from app.pipelines.errors import ExtractionError
 from app.pipelines import kreuzberg_converter  # noqa: F401  # isort: skip
 
 log = logging.getLogger(__name__)
+
+# PDFium is not thread-safe, and the ctypes bindings release the GIL. Ingests run
+# in worker threads, so hold this lock for every pdfium call in the process.
+PDFIUM_LOCK = threading.Lock()
 
 
 @lru_cache(maxsize=2)
@@ -161,7 +166,8 @@ def render_to_pngs(
             f"vision-llm rendering does not support {ext or 'this file'!r} ({Path(path).name})"
         )
 
-    pngs = pdf_to_pngs(pdf_bytes, dpi=dpi, max_pages=max_pages)
+    with PDFIUM_LOCK:
+        pngs = pdf_to_pngs(pdf_bytes, dpi=dpi, max_pages=max_pages)
     if not pngs:
         raise ExtractionError(f"rendering produced no pages for {Path(path).name}")
     return pngs

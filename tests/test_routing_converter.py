@@ -83,6 +83,7 @@ def test_routes_to_hybrid_diagram_engine_and_forwards_profile():
         return {
             "kreuzberg": default,
             "hybrid-diagram": hybrid,
+            "vision-llm": MagicMock(accepts_profile=True),
             "csv": MagicMock(accepts_profile=False),
         }[engine_override]
 
@@ -245,9 +246,12 @@ def test_profile_not_passed_to_non_profile_aware_diagram_engine():
     default.run.return_value = {"documents": [Document(content="d")]}
 
     def build(_s, engine_override=""):
-        return {"kreuzberg": default, "docling": plain, "csv": MagicMock(accepts_profile=False)}[
-            engine_override
-        ]
+        return {
+            "kreuzberg": default,
+            "docling": plain,
+            "vision-llm": MagicMock(accepts_profile=True),
+            "csv": MagicMock(accepts_profile=False),
+        }[engine_override]
 
     s = _settings(
         extraction_router_default="kreuzberg",
@@ -262,6 +266,22 @@ def test_profile_not_passed_to_non_profile_aware_diagram_engine():
 
     _, kwargs = plain.run.call_args
     assert "profile" not in kwargs
+
+
+def test_occluded_route_forwards_general_profile():
+    # The diagram engine is vision-llm with profile "diagram". The occluded
+    # route must not get that profile.
+    _default, vision, build = _fakes()
+    decision = RoutingDecision("vision-llm", "occluded", {"hidden_chars": 4})
+    with (
+        patch.object(rc, "build_converter", side_effect=build),
+        patch.object(rc, "classify_engine", return_value=decision),
+    ):
+        out = rc.RoutingConverter(_settings()).run(sources=["x.pdf"], meta={})["documents"]
+
+    _, kwargs = vision.run.call_args
+    assert kwargs["profile"] == "general"
+    assert out[0].meta["extraction_route"]["signal"] == "occluded"
 
 
 def test_logs_routing_decision_at_info(caplog):

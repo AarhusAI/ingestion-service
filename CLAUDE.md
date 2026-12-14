@@ -34,6 +34,10 @@ The pipeline is configurable end-to-end:
   a routing _mode_ (not a converter): `.csv`/`.tsv` → `csv`; docx with a vector flowchart (drawing/textbox text
   outweighs body text) **or** a large body raster
   image (a flattened diagram, zero textboxes) → `EXTRACTION_ROUTER_DIAGRAM_ENGINE` (default `hybrid-diagram`),
+  a PDF whose text is painted over by a later opaque fill (white-box correction, fake redaction; measured from paint
+  order with pypdfium2, signal `occluded`) → `vision-llm` with the `general` profile, but only when
+  `VISION_LLM_API_BASE_URL` is set and the PDF has at most `VISION_LLM_MAX_PAGES` pages (otherwise the default engine
+  runs and a WARNING is logged),
   everything else → `EXTRACTION_ROUTER_DEFAULT`; detection thresholds live in `EXTRACTION_ROUTER_*` (textbox:
   `_MIN_TEXTBOXES`/`_DRAWING_RATIO`; raster: `_MIN_BODY_IMAGES`/`_MIN_IMAGE_EMU` display-area floor + opt-in
   `_MIN_IMAGE_WORD_RATIO`). The routing decision is surfaced three ways: logged at **INFO**
@@ -177,7 +181,7 @@ Each Qdrant point's payload carries:
         # Auto-routing classification (populated only when EXTRACTION_ENGINE=auto;
         # stamped by RoutingConverter; inspect via the Qdrant UI).
         "extraction_engine": <str, the engine that actually ran for this doc>,
-        "extraction_route":  <dict, {"signal": "textbox|raster|csv|default", ...detector metrics}>,
+        "extraction_route":  <dict, {"signal": "textbox|raster|csv|occluded|default", ...detector metrics}>,
     }
 }
 ```
