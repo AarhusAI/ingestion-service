@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog], and this project adheres to [Semantic
 
 ## [Unreleased]
 
+- **Breaking:** the extraction sidecar is now Xberg (`ghcr.io/xberg-io/xberg:1.5.5-core`), the new name of
+  Kreuzberg. The engine value `kreuzberg` is now `xberg` (`EXTRACTION_ENGINE`, `EXTRACTION_ROUTER_DEFAULT`, the
+  `engine` form field of `/extract`). `KREUZBERG_URL`, `KREUZBERG_CONNECT_TIMEOUT`, `KREUZBERG_READ_TIMEOUT`,
+  `KREUZBERG_TLS_VERIFY` and `KREUZBERG_MIN_TABLE_COLUMNS` are now `XBERG_*`. The old names are ignored.
+- The sidecar must start with `XBERG_API_TOKEN` or `XBERG_ALLOW_UNAUTHENTICATED=true`. The service sends no token.
+- Reindex after the upgrade. Old points keep `extraction_engine: "kreuzberg"` and text from the old extractor.
+
 ## [0.0.11] - 2026-12-14
 
 - `EXTRACTION_ENGINE=auto` now routes a PDF to `vision-llm` (profile `general`, signal `occluded`) when a later opaque

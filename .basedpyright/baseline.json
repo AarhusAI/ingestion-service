@@ -72,7 +72,7 @@
                 }
             }
         ],
-        "./app/pipelines/kreuzberg_converter.py": [
+        "./app/pipelines/xberg_converter.py": [
             {
                 "code": "reportArgumentType",
                 "range": {

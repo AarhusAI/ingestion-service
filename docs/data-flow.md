@@ -9,7 +9,7 @@ configuration as actually deployed by the parent stack**.
 | Setting | Standalone default | **Effective (parent stack)** |
 | --- | --- | --- |
 | `EXTRACTION_ENGINE` | `auto` | `auto` |
-| ↳ `EXTRACTION_ROUTER_DEFAULT` | `kreuzberg` | **`kreuzberg`** |
+| ↳ `EXTRACTION_ROUTER_DEFAULT` | `xberg` | **`xberg`** |
 | ↳ `EXTRACTION_ROUTER_DIAGRAM_ENGINE` | `hybrid-diagram` | **`hybrid-diagram`** |
 | ↳ `EXTRACTION_ROUTER_DIAGRAM_PROFILE` | `diagram` | **`diagram-topology`** |
 | `CHUNK_SPLIT_BY` | `markdown` | `markdown` |
@@ -33,7 +33,7 @@ Sidecars in play for the default flow:
 | Sidecar | Role | Used by |
 | --- | --- | --- |
 | **MinIO** | object storage; Open WebUI stores uploaded files here | S3 fetch (JSON mode) |
-| **kreuzberg** | default text/structure extraction (HTTP sidecar) | router default route |
+| **xberg** | default text/structure extraction (HTTP sidecar) | router default route |
 | **gotenberg** | office→PDF→PNG rendering for the vision pass | hybrid-diagram route |
 | **embed.itkdev.dk** | OpenAI-compatible dense embeddings (e5-large) | dense embedder |
 | **Qdrant** | vector store (dense + sparse named vectors) | writer |
@@ -50,7 +50,7 @@ flowchart LR
         PIPE["Haystack indexing pipeline"]
     end
     MINIO[("MinIO<br/>bucket: openwebui")]
-    KRZ["kreuzberg sidecar"]
+    KRZ["xberg sidecar"]
     GOT["gotenberg sidecar"]
     EMB["embed.itkdev.dk<br/>(e5-large dense)"]
     QDR[("Qdrant<br/>index: ingestion_files")]
@@ -161,7 +161,7 @@ flowchart TD
     RAS -->|yes| DIAGR["engine = hybrid-diagram<br/>signal = raster<br/>profile = figure"]
     RAS -->|no| DEF
 
-    DEF --> KRZ["route → EXTRACTION_ROUTER_DEFAULT<br/>= kreuzberg"]
+    DEF --> KRZ["route → EXTRACTION_ROUTER_DEFAULT<br/>= xberg"]
     DIAG --> HYB["route → hybrid-diagram"]
     DIAGR --> HYB
     CSV --> STAMP
@@ -218,7 +218,7 @@ flowchart LR
     IN["sources=[file_path]<br/>meta (per request)"] --> CONV
 
     subgraph PIPE["cached Haystack Pipeline"]
-        CONV["converter<br/>(auto-routing →<br/>kreuzberg / hybrid-diagram)"]
+        CONV["converter<br/>(auto-routing →<br/>xberg / hybrid-diagram)"]
         SPLIT["splitter<br/>MarkdownChunker<br/>(CHUNK_SPLIT_BY=markdown)"]
         DENSE["dense embedder<br/>(e5-large @ embed.itkdev.dk)"]
         SPARSE["sparse embedder<br/>(BM42, in-process)"]
@@ -377,9 +377,9 @@ Each written point's payload:
         "headers_breadcrumb": "<h1> > <h2> > ...",  # joined form, embedded when EMBED_HEADERS_BREADCRUMB; omitted when no headings
         "split_id":        <int>,                  # chunk index within file
         # Auto-routing classification (EXTRACTION_ENGINE=auto):
-        "extraction_engine": "kreuzberg | hybrid-diagram | csv | ...",
+        "extraction_engine": "xberg | hybrid-diagram | csv | ...",
         "extraction_route":  {"signal": "textbox|raster|csv|default", ...metrics},
-        # Optional document-level metadata (e.g. from kreuzberg): title, subject,
+        # Optional document-level metadata (e.g. from xberg): title, subject,
         # authors, created_at, languages — omitted when missing/empty.
     }
 }
@@ -395,7 +395,7 @@ The route layer maps pipeline exceptions to an `IngestError` code:
 | Validation / bad bucket / collection mismatch / bad content-type | 400 / 403 / 415 | `INVALID_REQUEST` |
 | Upload, declared multipart `Content-Length`, or S3 object exceeds `MAX_UPLOAD_BYTES` | 413 | `INVALID_REQUEST` |
 | S3 fetch (404 / auth / network) | 500 | `S3_FETCH_FAILED` |
-| Extraction (kreuzberg incl. non-JSON reply, vision, oversized docx member, etc.) | 500 | `EXTRACTION_FAILED` |
+| Extraction (xberg incl. non-JSON reply, vision, oversized docx member, etc.) | 500 | `EXTRACTION_FAILED` |
 | Dense embedding | 500 | `EMBEDDING_FAILED` |
 | Sparse embedding | 500 | `SPARSE_EMBEDDING_FAILED` |
 | Qdrant write | 500 | `QDRANT_WRITE_FAILED` |

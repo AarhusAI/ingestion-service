@@ -16,7 +16,7 @@ API_KEY_MIN_LENGTH = 32
 # default/diagram engines against this set. Kept here (not in Settings) so both
 # the validator and the factory can reference one source of truth.
 KNOWN_EXTRACTION_ENGINES = frozenset(
-    {"pypdf", "docling", "unstructured", "kreuzberg", "vision-llm", "hybrid-diagram", "csv"}
+    {"pypdf", "docling", "unstructured", "xberg", "vision-llm", "hybrid-diagram", "csv"}
 )
 
 
@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     # ``s3_endpoint_url`` and ``embedding_api_base_url`` use "" to mean
     # "use the SDK's default endpoint resolution".
     @field_validator(
-        "kreuzberg_url",
+        "xberg_url",
         "vision_llm_api_base_url",
         "gotenberg_url",
         "qdrant_uri",
@@ -141,8 +141,8 @@ class Settings(BaseSettings):
     ingest_max_concurrency: int = 4
 
     # ----- Extraction -----
-    # pypdf | docling | unstructured | kreuzberg | vision-llm | hybrid-diagram | csv | auto
-    # kreuzberg runs as an external HTTP sidecar; the rest are in-process.
+    # pypdf | docling | unstructured | xberg | vision-llm | hybrid-diagram | csv | auto
+    # xberg runs as an external HTTP sidecar; the rest are in-process.
     # docling/unstructured require optional deps not bundled by default.
     # vision-llm renders pages and reconstructs structure via a multimodal LLM.
     # "auto" enables per-document routing (see app/pipelines/detectors.py +
@@ -150,32 +150,33 @@ class Settings(BaseSettings):
     # rest to the router default. Any other value pins that single engine
     # (routing OFF).
     extraction_engine: str = "auto"
-    kreuzberg_url: str = "http://kreuzberg:8000"
-    # Split connect vs read timeout for the Kreuzberg sidecar. A single
+    xberg_url: str = "http://xberg:8000"
+    # Split connect vs read timeout for the Xberg sidecar. A single
     # 60-second blanket value (the previous default) means a sidecar that
     # accepts the TCP handshake but never replies ties up a worker for the
     # full read window. Connect should fail fast; read can be long because
     # the actual extraction is CPU-bound.
-    kreuzberg_connect_timeout: float = 5.0
-    kreuzberg_read_timeout: float = 60.0
+    xberg_connect_timeout: float = 5.0
+    xberg_read_timeout: float = 60.0
     # Explicit setting so a future operator pointing the sidecar at an
     # https:// URL with a self-signed cert can't quietly disable
     # verification with verify=False. Default True; set to false only with
     # full awareness.
-    kreuzberg_tls_verify: bool = True
-    # Minimum columns a kreuzberg-detected table's rendered markdown must have to
-    # be appended as a ## Tables section. The 4.0.x detector false-fires on
+    xberg_tls_verify: bool = True
+    # Minimum columns a xberg-detected table's rendered markdown must have to
+    # be appended as a ## Tables section. The detector of the 4.0.x sidecar
+    # (before the Xberg rename) false-fires on
     # multi-column PROSE and emits 1-column line-dumps that just duplicate the body
     # (cells carry no row/col geometry, so even real tables can degenerate to one
     # column). Default 2 drops that duplication while keeping genuinely
     # column-segmented tables. Set to 1 to restore keep-all behaviour.
-    kreuzberg_min_table_columns: int = 2
+    xberg_min_table_columns: int = 2
 
     # ----- Content-based routing (EXTRACTION_ENGINE=auto) -----
     # Only consulted when extraction_engine == "auto". Defaults keep the
-    # cheap-default contract (kreuzberg for ordinary docs) while sending
+    # cheap-default contract (xberg for ordinary docs) while sending
     # drawing-heavy docx (swim-lane flowcharts etc.) to the vision engine.
-    extraction_router_default: str = "kreuzberg"
+    extraction_router_default: str = "xberg"
     # hybrid-diagram = native docx text (authoritative, complete labels) + a
     # vision-inferred Mermaid graph. Preferred over bare vision-llm for the
     # diagram route because the body text is verbatim from the package XML
@@ -283,7 +284,7 @@ class Settings(BaseSettings):
     # ----- Document rendering (Gotenberg sidecar) -----
     # External container that converts office formats (docx/odt/rtf/pptx/...)
     # to PDF via headless LibreOffice. Same deployment model as the tika /
-    # kreuzberg sidecars — keeps LibreOffice (and its cold start / profile
+    # xberg sidecars — keeps LibreOffice (and its cold start / profile
     # locks) out of this service's image. Used by the vision-llm engine.
     gotenberg_url: str = "http://gotenberg:3000"
     gotenberg_connect_timeout: float = 5.0

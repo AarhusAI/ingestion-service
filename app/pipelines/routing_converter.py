@@ -71,7 +71,7 @@ class RoutingConverter:
         ``Pipeline.warm_up()`` only walks the pipeline's own top-level
         components; the inner converters live in a dict on this object, so we
         must warm them ourselves. Guarded because not every converter defines
-        ``warm_up`` (Tika/Kreuzberg don't).
+        ``warm_up`` (Tika/Xberg don't).
         """
         for conv in self._converters.values():
             warm = getattr(conv, "warm_up", None)
