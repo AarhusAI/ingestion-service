@@ -1,6 +1,6 @@
 """Content-based engine detection (app/pipelines/detectors.py).
 
-Builds minimal in-memory ``.docx`` zips and asserts the routing decision. No
+Builds minimal ``.docx`` zips and PDFs and asserts the routing decision. No
 real Word, no network.
 """
 
@@ -278,3 +278,94 @@ def test_csv_and_tsv_route_to_csv_engine():
     for name in ("export.csv", "EXPORT.TSV"):
         decision = classify_engine(name, _settings())
         assert (decision.engine, decision.signal) == ("csv", "csv")
+
+
+# ----- PDF occlusion signal (text painted over by a later opaque fill) -----
+
+
+def _write_pdf(tmp_path, *page_streams: bytes, name="f.pdf") -> str:
+    """Write a minimal valid PDF: one page per content stream, Helvetica as /F1."""
+    page_ids = [4 + 2 * i for i in range(len(page_streams))]
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids ["
+        + b" ".join(b"%d 0 R" % p for p in page_ids)
+        + b"] /Count %d >>" % len(page_streams),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    for page_id, stream in zip(page_ids, page_streams, strict=True):
+        objs.append(
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            b"/Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>" % (page_id + 1)
+        )
+        objs.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, body in enumerate(objs, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    p = tmp_path / name
+    p.write_bytes(bytes(out))
+    return str(p)
+
+
+# "2.14" painted, then a white box over it, then "2.08" on top.
+_OCCLUDED = (
+    b"BT /F1 12 Tf 40 700 Td (Room) Tj ET "
+    b"BT /F1 12 Tf 100 700 Td (2.14) Tj ET "
+    b"1 g 95 695 40 20 re f "
+    b"0 g BT /F1 12 Tf 100 712 Td (2.08) Tj ET"
+)
+# The same box painted FIRST: background shading, not a cover.
+_SHADED = b"1 g 95 695 40 20 re f 0 g BT /F1 12 Tf 100 700 Td (2.14) Tj ET"
+# An OCR layer: invisible text (render mode 3) below a full-page scan image.
+_OCR_SCAN = (
+    b"BT /F1 12 Tf 3 Tr 100 700 Td (2.14) Tj ET "
+    b"q 595 0 0 842 0 0 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \xff EI Q"
+)
+# A white curved shape painted after the text. Its bounding box covers the text.
+_CURVED = b"BT /F1 12 Tf 100 700 Td (2.14) Tj ET 1 g 95 695 m 95 725 135 725 135 695 c f"
+# Explicit values, so the container environment cannot change the result.
+_VLM = {"vision_llm_api_base_url": "http://vlm:8000/v1", "vision_llm_max_pages": 20}
+
+
+def test_pdf_with_painted_over_text_routes_to_vision(tmp_path):
+    decision = classify_engine(_write_pdf(tmp_path, _OCCLUDED), _settings(**_VLM))
+    assert (decision.engine, decision.signal) == ("vision-llm", "occluded")
+    # "Room" and "2.08" are not counted.
+    assert decision.metrics == {"hidden_chars": 4, "page_count": 1, "hidden_pages": [1]}
+
+
+def test_pdf_fill_painted_before_text_is_not_occlusion(tmp_path):
+    decision = classify_engine(_write_pdf(tmp_path, _SHADED), _settings(**_VLM))
+    assert (decision.engine, decision.signal) == (None, "default")
+    assert decision.metrics["hidden_chars"] == 0
+
+
+def test_pdf_invisible_ocr_layer_below_scan_image_is_not_occlusion(tmp_path):
+    decision = classify_engine(_write_pdf(tmp_path, _OCR_SCAN), _settings(**_VLM))
+    assert (decision.engine, decision.signal) == (None, "default")
+
+
+def test_pdf_curved_shape_over_text_is_not_occlusion(tmp_path):
+    decision = classify_engine(_write_pdf(tmp_path, _CURVED), _settings(**_VLM))
+    assert (decision.engine, decision.signal) == (None, "default")
+
+
+def test_occluded_pdf_stays_default_without_vision_endpoint(tmp_path):
+    s = _settings(**{**_VLM, "vision_llm_api_base_url": ""})
+    decision = classify_engine(_write_pdf(tmp_path, _OCCLUDED), s)
+    assert (decision.engine, decision.signal) == (None, "default")
+    assert decision.metrics["occluded_skipped"] == "vision_llm_not_configured"
+
+
+def test_occluded_pdf_stays_default_when_over_page_cap(tmp_path):
+    s = _settings(**{**_VLM, "vision_llm_max_pages": 1})
+    decision = classify_engine(_write_pdf(tmp_path, _OCCLUDED, _OCCLUDED), s)
+    assert (decision.engine, decision.signal) == (None, "default")
+    assert decision.metrics["occluded_skipped"] == "too_many_pages"
+    assert decision.metrics["hidden_pages"] == [1, 2]

@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog], and this project adheres to [Semantic
 
 ## [Unreleased]
 
+## [0.0.12] - 2026-12-15
+
+- **Breaking:** the extraction sidecar is now Xberg (`ghcr.io/xberg-io/xberg:1.5.5-core`), the new name of
+  Kreuzberg. The engine value `kreuzberg` is now `xberg` (`EXTRACTION_ENGINE`, `EXTRACTION_ROUTER_DEFAULT`, the
+  `engine` form field of `/extract`). `KREUZBERG_URL`, `KREUZBERG_CONNECT_TIMEOUT`, `KREUZBERG_READ_TIMEOUT`,
+  `KREUZBERG_TLS_VERIFY` and `KREUZBERG_MIN_TABLE_COLUMNS` are now `XBERG_*`. The old names are ignored.
+- Start the sidecar with `XBERG_ALLOW_UNAUTHENTICATED=true`. The service sends no token, so a sidecar that has only
+  `XBERG_API_TOKEN` rejects each extraction with HTTP 401 (`EXTRACTION_FAILED`).
+- Reindex after the upgrade. Old points keep `extraction_engine: "kreuzberg"` and text from the old extractor.
+
+## [0.0.11] - 2026-12-14
+
+- `EXTRACTION_ENGINE=auto` now routes a PDF to `vision-llm` (profile `general`, signal `occluded`) when a later opaque
+  rectangle or image covers visible text (white-box correction, fake redaction). Text extractors keep the covered
+  text. The route needs `VISION_LLM_API_BASE_URL` and at most `VISION_LLM_MAX_PAGES` pages; otherwise the default
+  engine runs and a warning is logged.
+- PDFium calls (the new PDF scan and the page renders) now run one at a time, because PDFium is not thread-safe.
+
+## [0.0.10] - 2026-11-03
+
 - Sparse vectors now use Qdrant's IDF modifier (required for BM42 scoring). New collections get it at creation;
   existing ones are migrated in place at startup (no reindex).
 - The collection is created at startup, so payload indexes exist from first boot and `DELETE` before the first ingest

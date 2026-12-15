@@ -5,9 +5,9 @@ The indexing pipeline is built once at startup and cached with a single fixed
 engine decision can only live *inside* a component. ``RoutingConverter`` is that
 component: it builds one inner converter per routable engine up front, inspects
 each source at ``run()`` time via ``classify_engine``, and delegates to the right
-inner converter — drawing-heavy ``.docx`` to the diagram engine, everything else
-to the default. It is a drop-in for the ``"converter"`` slot, so the rest of the
-pipeline wiring is unchanged.
+inner converter — drawing-heavy ``.docx`` to the diagram engine, PDFs with
+painted-over text to vision-llm, everything else to the default. It is a drop-in
+for the ``"converter"`` slot, so the rest of the pipeline wiring is unchanged.
 
 Active only when ``EXTRACTION_ENGINE=auto``; otherwise the pipeline uses
 ``build_converter`` directly and this module is never instantiated.
@@ -28,6 +28,11 @@ from app.pipelines.errors import ExtractionError
 from app.pipelines.vision_profiles import KNOWN_PROFILES
 
 log = logging.getLogger(__name__)
+
+# Engine + profile for PDFs with painted-over text (signal "occluded"): a
+# full-page transcription, independent of the diagram route's pinned profile.
+_OCCLUDED_ENGINE = "vision-llm"
+_OCCLUDED_PROFILE = "general"
 
 
 @component
@@ -53,8 +58,9 @@ class RoutingConverter:
             )
         # Build every engine we might route to up front. A misconfigured /
         # undeployable engine (e.g. an optional dep missing) therefore surfaces
-        # at startup, not at the first matching document.
-        routable = {self._default_engine, self._diagram_engine, "csv"}
+        # at startup, not at the first matching document. vision-llm is always
+        # built, because the occluded-PDF route uses it.
+        routable = {self._default_engine, self._diagram_engine, "csv", _OCCLUDED_ENGINE}
         self._converters = {
             name: build_converter(settings, engine_override=name) for name in routable
         }
@@ -65,7 +71,7 @@ class RoutingConverter:
         ``Pipeline.warm_up()`` only walks the pipeline's own top-level
         components; the inner converters live in a dict on this object, so we
         must warm them ourselves. Guarded because not every converter defines
-        ``warm_up`` (Tika/Kreuzberg don't).
+        ``warm_up`` (Tika/Xberg don't).
         """
         for conv in self._converters.values():
             warm = getattr(conv, "warm_up", None)
@@ -84,11 +90,15 @@ class RoutingConverter:
             engine = decision.engine or self._default_engine
             converter = self._converters[engine]
             source_meta = meta_for(meta, i)
-            # The diagram route pins the diagram profile; pass it only to a
-            # profile-aware converter (a non-vision default engine never gets it).
-            pinned_profile = engine == self._diagram_engine and getattr(
-                converter, "accepts_profile", False
-            )
+            # The occluded route pins its own profile. The diagram route pins the
+            # diagram profile; pass it only to a profile-aware converter (a
+            # non-vision default engine never gets it).
+            if decision.signal == "occluded":
+                profile = _OCCLUDED_PROFILE
+            elif engine == self._diagram_engine and getattr(converter, "accepts_profile", False):
+                profile = self._diagram_profile
+            else:
+                profile = None
             # INFO (not DEBUG): the per-document routing decision is high-value
             # operational signal, visible at the default level. The detailed
             # metrics behind it stay on the decision (stamped into chunk meta).
@@ -97,12 +107,10 @@ class RoutingConverter:
                 sanitize_for_log(Path(source).name),
                 engine,
                 decision.signal,
-                self._diagram_profile if pinned_profile else "-",
+                profile or "-",
             )
-            if pinned_profile:
-                result = converter.run(
-                    sources=[source], meta=source_meta, profile=self._diagram_profile
-                )
+            if profile:
+                result = converter.run(sources=[source], meta=source_meta, profile=profile)
             else:
                 result = converter.run(sources=[source], meta=source_meta)
             # Stamp the decision onto every output document so it flows through

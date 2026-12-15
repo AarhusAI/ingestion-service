@@ -11,15 +11,15 @@ Document ingestion service for Open WebUI. A standalone FastAPI microservice tha
 
 The pipeline is configurable end-to-end:
 
-- **Extraction**: `EXTRACTION_ENGINE` selects `pypdf`, `kreuzberg`, `docling`, `unstructured`, `vision-llm`,
+- **Extraction**: `EXTRACTION_ENGINE` selects `pypdf`, `xberg`, `docling`, `unstructured`, `vision-llm`,
   `hybrid-diagram`, `csv`, or `auto`. The default is `auto` everywhere (`config.py`, `.env.example`,
-  `docker-compose.yml`), whose router default is `kreuzberg` — so ordinary docs get `kreuzberg`, and only diagram-heavy
-  docx need the `VISION_LLM_*` endpoint (unset → those fail with `EXTRACTION_FAILED`). `kreuzberg` runs as an
-  external HTTP sidecar (a `goldziher/kreuzberg` container in the parent stack at `KREUZBERG_URL`). `pypdf` is
-  in-process. `pypdf` and `kreuzberg` ship in the day-one image; `docling`/`unstructured` require optional deps.
-  The factory raises a clear `ImportError` at startup if you select an engine whose dep is missing. The `kreuzberg`
-  branch wraps the sidecar via a custom `KreuzbergRemoteConverter` Haystack component in
-  `app/pipelines/kreuzberg_converter.py` — no third-party Haystack integration is used, so the dependency surface
+  `docker-compose.yml`), whose router default is `xberg` — so ordinary docs get `xberg`, and only diagram-heavy
+  docx need the `VISION_LLM_*` endpoint (unset → those fail with `EXTRACTION_FAILED`). `xberg` runs as an
+  external HTTP sidecar (a `ghcr.io/xberg-io/xberg` container in the parent stack at `XBERG_URL`). `pypdf` is
+  in-process. `pypdf` and `xberg` ship in the day-one image; `docling`/`unstructured` require optional deps.
+  The factory raises a clear `ImportError` at startup if you select an engine whose dep is missing. The `xberg`
+  branch wraps the sidecar via a custom `XbergRemoteConverter` Haystack component in
+  `app/pipelines/xberg_converter.py` — no third-party Haystack integration is used, so the dependency surface
   stays at `httpx` (already required). `vision-llm` renders
   document pages to images (office formats go through the bundled **Gotenberg** sidecar for office→PDF, PDF→PNG is
   local) and reconstructs layout-bound structure (flowcharts, diagrams, scans) into Markdown + a Mermaid graph via an
@@ -34,6 +34,10 @@ The pipeline is configurable end-to-end:
   a routing _mode_ (not a converter): `.csv`/`.tsv` → `csv`; docx with a vector flowchart (drawing/textbox text
   outweighs body text) **or** a large body raster
   image (a flattened diagram, zero textboxes) → `EXTRACTION_ROUTER_DIAGRAM_ENGINE` (default `hybrid-diagram`),
+  a PDF whose text is painted over by a later opaque fill (white-box correction, fake redaction; measured from paint
+  order with pypdfium2, signal `occluded`) → `vision-llm` with the `general` profile, but only when
+  `VISION_LLM_API_BASE_URL` is set and the PDF has at most `VISION_LLM_MAX_PAGES` pages (otherwise the default engine
+  runs and a WARNING is logged),
   everything else → `EXTRACTION_ROUTER_DEFAULT`; detection thresholds live in `EXTRACTION_ROUTER_*` (textbox:
   `_MIN_TEXTBOXES`/`_DRAWING_RATIO`; raster: `_MIN_BODY_IMAGES`/`_MIN_IMAGE_EMU` display-area floor + opt-in
   `_MIN_IMAGE_WORD_RATIO`). The routing decision is surfaced three ways: logged at **INFO**
@@ -167,7 +171,7 @@ Each Qdrant point's payload carries:
         "headers":         <list[str], when CHUNK_SPLIT_BY=markdown — outermost-first breadcrumb of section headings, [] for chunks outside any heading>,
         "headers_breadcrumb": <str, the same path joined with " > "; omitted when there are no headings. With EMBED_HEADERS_BREADCRUMB=true (default) the embedders prepend it to the text they encode — stored content is untouched>,
         "split_id":        <int, monotonic chunk index within the file>,
-        # Optional document-level metadata (currently populated by the kreuzberg engine).
+        # Optional document-level metadata (currently populated by the xberg engine).
         # Request meta wins on collision; missing/empty values are omitted entirely.
         "title":           <str, document title from extractor>,
         "subject":         <str, PDF "subject" field>,
@@ -177,7 +181,7 @@ Each Qdrant point's payload carries:
         # Auto-routing classification (populated only when EXTRACTION_ENGINE=auto;
         # stamped by RoutingConverter; inspect via the Qdrant UI).
         "extraction_engine": <str, the engine that actually ran for this doc>,
-        "extraction_route":  <dict, {"signal": "textbox|raster|csv|default", ...detector metrics}>,
+        "extraction_route":  <dict, {"signal": "textbox|raster|csv|occluded|default", ...detector metrics}>,
     }
 }
 ```
@@ -219,7 +223,7 @@ for the full list. The settings that matter beyond their docstrings — because 
 
 ## Failure-mode notes
 
-- **Kreuzberg sidecar down** → `EXTRACTION_FAILED`. Open WebUI's file row goes to `failed`; the user sees the error and
+- **Xberg sidecar down** → `EXTRACTION_FAILED`. Open WebUI's file row goes to `failed`; the user sees the error and
   can retry once the sidecar is back.
 - **Vision-LLM output exceeds `VISION_LLM_MAX_TOKENS`** → `EXTRACTION_FAILED`. The converter treats a
   `finish_reason=length` response as a hard failure (`vision_llm_converter.py`) rather than letting silently-truncated

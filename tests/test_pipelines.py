@@ -47,17 +47,17 @@ def test_build_converter_pypdf():
     assert type(c).__name__ == "PyPDFToDocument"
 
 
-def test_build_converter_kreuzberg():
-    s = _settings(extraction_engine="kreuzberg")
+def test_build_converter_xberg():
+    s = _settings(extraction_engine="xberg")
     c = build_converter(s)
-    assert type(c).__name__ == "KreuzbergRemoteConverter"
+    assert type(c).__name__ == "XbergRemoteConverter"
 
 
-def test_build_converter_override_kreuzberg():
-    """``engine_override=kreuzberg`` wins over the configured engine."""
+def test_build_converter_override_xberg():
+    """``engine_override=xberg`` wins over the configured engine."""
     s = _settings(extraction_engine="pypdf")
-    c = build_converter(s, engine_override="kreuzberg")
-    assert type(c).__name__ == "KreuzbergRemoteConverter"
+    c = build_converter(s, engine_override="xberg")
+    assert type(c).__name__ == "XbergRemoteConverter"
 
 
 def test_build_converter_vision_llm():
@@ -106,20 +106,20 @@ def test_build_converter_for_pipeline_auto_returns_router():
 def test_build_converter_for_pipeline_concrete_engine():
     from app.pipelines.indexing import _build_converter_for_pipeline
 
-    s = _settings(extraction_engine="kreuzberg")
+    s = _settings(extraction_engine="xberg")
     c = _build_converter_for_pipeline(s)
-    assert type(c).__name__ == "KreuzbergRemoteConverter"
+    assert type(c).__name__ == "XbergRemoteConverter"
 
 
 def test_build_converter_override_takes_precedence():
     """``engine_override`` (used by /api/v1/extract) wins over the configured engine."""
-    s = _settings(extraction_engine="kreuzberg")
+    s = _settings(extraction_engine="xberg")
     c = build_converter(s, engine_override="pypdf")
     assert type(c).__name__ == "PyPDFToDocument"
 
 
 def test_build_converter_override_validates_unknown():
-    s = _settings(extraction_engine="kreuzberg")
+    s = _settings(extraction_engine="xberg")
     with pytest.raises(ValueError, match="Unknown EXTRACTION_ENGINE='banana'"):
         build_converter(s, engine_override="banana")
 

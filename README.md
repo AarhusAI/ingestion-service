@@ -27,7 +27,7 @@ flowchart LR
   OWB["Open WebUI<br/>(EXTERNAL_INGESTION_ENGINE=external)"]
   ING["ingestion-service<br/>PUT /api/v1/ingest"]
   S3[("S3 / MinIO<br/>raw files")]
-  SIDE["Kreuzberg<br/>extraction sidecar"]
+  SIDE["Xberg<br/>extraction sidecar"]
   GOT["Gotenberg<br/>office→PDF render sidecar"]
   VLM["Vision LLM endpoint<br/>(multimodal, VISION_LLM_*)"]
   EMB["Embedding endpoint<br/>(embed.itkdev.dk, TEI, or in-process fastembed)"]
@@ -70,9 +70,9 @@ Each stage, in order:
 
 - **Converter** (`app/pipelines/converters.py`) — turns the raw file into one or
   more Haystack `Document` objects. Factory dispatches on `EXTRACTION_ENGINE`:
-  `kreuzberg` is an HTTP sidecar, `pypdf` is in-process,
-  `docling` / `unstructured` require optional deps. Kreuzberg uses a custom
-  Haystack component (`app/pipelines/kreuzberg_converter.py`) that additionally
+  `xberg` is an HTTP sidecar, `pypdf` is in-process,
+  `docling` / `unstructured` require optional deps. Xberg uses a custom
+  Haystack component (`app/pipelines/xberg_converter.py`) that additionally
   surfaces document-level metadata (title, authors, languages) and renders
   embedded tables as Markdown. `vision-llm` renders pages and reconstructs
   layout-bound documents (flowcharts, scans) via a multimodal LLM; `hybrid-diagram`
@@ -174,7 +174,7 @@ by: København
 Known limits: the whole file is read into memory; row 1 is always the header;
 a single row wider than the chunk budget is split between its lines; `word` /
 `sentence` / `passage` modes have no CSV branch; a pinned non-CSV engine (e.g.
-`EXTRACTION_ENGINE=kreuzberg`) still gets CSVs as flat text; `.xlsx` isn't
+`EXTRACTION_ENGINE=xberg`) still gets CSVs as flat text; `.xlsx` isn't
 handled here.
 
 ### Idempotency
@@ -214,7 +214,7 @@ Where to start reading when you need to change something:
 | `app/routes/extract.py` | `POST /api/v1/extract` — developer-facing extraction probe |
 | `app/pipelines/indexing.py` | Pipeline DAG construction, idempotency, exception teardown |
 | `app/pipelines/converters.py` | Converter factory (`EXTRACTION_ENGINE` dispatch) |
-| `app/pipelines/kreuzberg_converter.py` | Custom Haystack component for the Kreuzberg HTTP sidecar |
+| `app/pipelines/xberg_converter.py` | Custom Haystack component for the Xberg HTTP sidecar |
 | `app/pipelines/csv_converter.py` | `csv` engine — `.csv`/`.tsv` rows → `column: value` text |
 | `app/pipelines/routing_converter.py` | `auto` mode — per-document engine routing (docx signals live in `detectors.py`) |
 | `app/pipelines/vision_llm_converter.py` | `vision-llm` engine — page render → multimodal LLM → Markdown + Mermaid |
@@ -234,14 +234,14 @@ Where to start reading when you need to change something:
 - [Task](https://taskfile.dev/) (Go Task runner)
 - A Qdrant instance (shared with the retrieval agent)
 - An OpenAI-compatible embedding endpoint (e.g. the `embed.itkdev.dk` proxy)
-- An extraction sidecar reachable on the same network: a Kreuzberg API server
+- An extraction sidecar reachable on the same network: a Xberg API server
   (the `EXTRACTION_ROUTER_DEFAULT` under the default `EXTRACTION_ENGINE=auto`,
   so ordinary documents go to it out of the box). It ships as a container in
   the parent stack. See
   [Extraction Engines](#extraction-engines) for the full matrix.
 - **For the vision engines** (`vision-llm`, `hybrid-diagram`, or the default
   `auto` when it routes a diagram-heavy document — without them those documents
-  fail with `EXTRACTION_FAILED`; pin `EXTRACTION_ENGINE=kreuzberg` to avoid): a [Gotenberg](https://gotenberg.dev/)
+  fail with `EXTRACTION_FAILED`; pin `EXTRACTION_ENGINE=xberg` to avoid): a [Gotenberg](https://gotenberg.dev/)
   sidecar for office→PDF rendering — bundled in this repo's own
   `docker-compose.yml`, so `docker compose up` starts it for you — **and** an
   OpenAI-compatible multimodal LLM endpoint (configured via `VISION_LLM_*`).
@@ -256,10 +256,10 @@ cp .env.example .env
 # Edit .env — at minimum set API_KEY and EMBEDDING_API_KEY. The other defaults
 # in .env.example (EXTRACTION_ENGINE=auto,
 # EMBEDDING_API_BASE_URL=https://embed.itkdev.dk/v1, MinIO, Qdrant, and the
-# Kreuzberg sidecar URL) are the working Aarhus dev values; only override
+# Xberg sidecar URL) are the working Aarhus dev values; only override
 # when pointing at something else. auto sends diagram-heavy docx to the vision
 # engine, so also set VISION_LLM_API_BASE_URL + VISION_LLM_API_KEY (or pin
-# EXTRACTION_ENGINE=kreuzberg).
+# EXTRACTION_ENGINE=xberg).
 
 # Generate a secure API key:
 python -c "import secrets; print(secrets.token_urlsafe(32))"
@@ -441,7 +441,7 @@ Fields:
 
 - `file` (required) — the document to extract.
 - `engine` (optional) — one of
-  `pypdf | docling | unstructured | kreuzberg | vision-llm | hybrid-diagram | csv`.
+  `pypdf | docling | unstructured | xberg | vision-llm | hybrid-diagram | csv`.
   Overrides `EXTRACTION_ENGINE` for this single request. When omitted, the
   configured default is used. `auto` is a routing *mode* for ingest, not a
   concrete converter, so it is **not** accepted here — pick the engine you want
@@ -592,7 +592,7 @@ matter beyond their docstrings because they are **contracts with other services*
   heading breadcrumb to `meta.headers` on each chunk (plus the joined
   `meta.headers_breadcrumb`, which `EMBED_HEADERS_BREADCRUMB=true` feeds into
   the embedders) — most useful when the
-  converter emits Markdown (Docling natively, Kreuzberg with table rendering).
+  converter emits Markdown (Docling natively, Xberg with table rendering).
   `word`, `sentence`, and `passage` delegate to Haystack's built-in
   `DocumentSplitter` and count in those units instead. Token and markdown
   modes use `TOKENIZER_MODEL` if set, otherwise fall back to `EMBEDDING_MODEL`.
@@ -648,16 +648,16 @@ Defaults are the `app/config.py` values. **Bold** = set or review before product
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `EXTRACTION_ENGINE` | `auto` | Engine or `auto` routing — see [Extraction Engines](#extraction-engines) |
-| `KREUZBERG_URL` | `http://kreuzberg:8000` | Kreuzberg sidecar |
-| `KREUZBERG_CONNECT_TIMEOUT` / `KREUZBERG_READ_TIMEOUT` | `5.0` / `60.0` | Fail fast on connect; extraction is CPU-bound, so read is long |
-| `KREUZBERG_TLS_VERIFY` | `true` | Explicit so `verify=False` can't be introduced silently |
-| `KREUZBERG_MIN_TABLE_COLUMNS` | `2` | Drop detected "tables" narrower than this (the detector misfires on prose, emitting 1-column duplicates). `1` keeps all |
+| `XBERG_URL` | `http://xberg:8000` | Xberg sidecar |
+| `XBERG_CONNECT_TIMEOUT` / `XBERG_READ_TIMEOUT` | `5.0` / `60.0` | Fail fast on connect; extraction is CPU-bound, so read is long |
+| `XBERG_TLS_VERIFY` | `true` | Explicit so `verify=False` can't be introduced silently |
+| `XBERG_MIN_TABLE_COLUMNS` | `2` | Drop detected "tables" narrower than this (the detector misfires on prose, emitting 1-column duplicates). `1` keeps all |
 
 **Auto-routing** (only when `EXTRACTION_ENGINE=auto`)
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `EXTRACTION_ROUTER_DEFAULT` | `kreuzberg` | Engine for ordinary documents |
+| `EXTRACTION_ROUTER_DEFAULT` | `xberg` | Engine for ordinary documents |
 | `EXTRACTION_ROUTER_DIAGRAM_ENGINE` | `hybrid-diagram` | Engine for diagram-heavy docx |
 | `EXTRACTION_ROUTER_DIAGRAM_PROFILE` | `diagram` | Vision profile for the diagram route (mostly moot with `hybrid-diagram`, see below) |
 | `EXTRACTION_ROUTER_MIN_TEXTBOXES` | `20` | Textbox floor so a few callouts don't trigger the diagram route |
@@ -676,7 +676,7 @@ Defaults are the `app/config.py` values. **Bold** = set or review before product
 | `VISION_LLM_DPI` | `150` | Page render resolution (legibility vs. image tokens) |
 | `VISION_LLM_MAX_PAGES` | `20` | Hard page cap — bounds cost and quality drift |
 | `VISION_LLM_MAX_TOKENS` | `16384` | Output cap; hitting it fails the extraction instead of indexing truncated Markdown |
-| `VISION_LLM_TLS_VERIFY` | `true` | As for Kreuzberg |
+| `VISION_LLM_TLS_VERIFY` | `true` | As for Xberg |
 | `VISION_LLM_LANGUAGE_HINT` | `Danish` | Keeps the model from translating the source text |
 | `VISION_LLM_PROFILE` | `general` | Default profile for forced vision use: `diagram`, `general`, `ocr` |
 
@@ -686,7 +686,7 @@ Defaults are the `app/config.py` values. **Bold** = set or review before product
 | --- | --- | --- |
 | `GOTENBERG_URL` | `http://gotenberg:3000` | Headless-LibreOffice sidecar |
 | `GOTENBERG_CONNECT_TIMEOUT` / `GOTENBERG_READ_TIMEOUT` | `5.0` / `120.0` | LibreOffice conversion is the slow part |
-| `GOTENBERG_TLS_VERIFY` | `true` | As for Kreuzberg |
+| `GOTENBERG_TLS_VERIFY` | `true` | As for Xberg |
 
 #### Chunking
 
@@ -761,14 +761,14 @@ Defaults are the `app/config.py` values. **Bold** = set or review before product
 
 | `EXTRACTION_ENGINE` | Status | Notes |
 | --- | --- | --- |
-| `kreuzberg` | day-one (`auto`'s default route) | HTTP sidecar — `goldziher/kreuzberg` container in the parent stack (`KREUZBERG_URL`). 91+ formats, fully local; switch to `-easyocr` / `-paddle` image tags for OCR |
+| `xberg` | day-one (`auto`'s default route) | HTTP sidecar — `ghcr.io/xberg-io/xberg` container in the parent stack (`XBERG_URL`). 91+ formats, fully local |
 | `pypdf` | day-one | In-process, PDF-only, lightweight |
 | `docling` | optional dep | Add `docling-haystack` to `pyproject.toml` and rebuild |
 | `unstructured` | optional dep | Add `unstructured-fileconverter-haystack` to `pyproject.toml` and rebuild |
 | `vision-llm` | day-one | Renders pages (Gotenberg sidecar for office→PDF, local PDF→PNG) and reconstructs structure via a multimodal LLM (`VISION_LLM_*`). For flowcharts / diagrams / scanned forms whose meaning is in the layout |
 | `hybrid-diagram` | day-one | For diagram `.docx`: native text from the package XML (authoritative, verbatim labels) + a vision-inferred diagram. Picks its vision profile per document — `diagram-topology` (Mermaid only) for a *vector* flowchart whose labels are Word shapes, or `figure` for a *raster* PNG diagram whose labels are pixels. Wraps `vision-llm`; non-docx falls through to it. The default diagram engine for `auto` |
 | `csv` | day-one | In-process (stdlib). `.csv`/`.tsv` rows → `column: value` lines, rows separated by a blank line, so every chunk keeps its column names. Delimiter from Excel `sep=` line, tab for `.tsv`, else sniffed (`;` `,` tab); UTF-16 BOM / UTF-8 / cp1252 fallback; row 1 is the header. Token/markdown splitters cut these docs only between rows, zero overlap |
-| `auto` | day-one (default) | Per-document routing: `.csv`/`.tsv` → `csv`; a `.docx` with a vector flowchart (drawing/textbox text outweighs body text) **or** a large body raster image (a flattened PNG diagram, zero textboxes) → `EXTRACTION_ROUTER_DIAGRAM_ENGINE` (default `hybrid-diagram`); everything else → `EXTRACTION_ROUTER_DEFAULT`. See `EXTRACTION_ROUTER_*` |
+| `auto` | day-one (default) | Per-document routing: `.csv`/`.tsv` → `csv`; a `.docx` with a vector flowchart (drawing/textbox text outweighs body text) **or** a large body raster image (a flattened PNG diagram, zero textboxes) → `EXTRACTION_ROUTER_DIAGRAM_ENGINE` (default `hybrid-diagram`); a PDF with text painted over by a later opaque fill (white-box correction, fake redaction) → `vision-llm` with the `general` profile, when `VISION_LLM_API_BASE_URL` is set and the PDF has at most `VISION_LLM_MAX_PAGES` pages; everything else → `EXTRACTION_ROUTER_DEFAULT`. See `EXTRACTION_ROUTER_*` |
 
 **`EXTRACTION_ROUTER_DIAGRAM_PROFILE`.** With the default diagram engine (`hybrid-diagram`)
 this is mostly moot — for a real docx the hybrid path picks its own profile

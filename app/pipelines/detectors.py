@@ -1,11 +1,11 @@
 """Content-based extraction-engine detection.
 
-Pure, dependency-free heuristics (stdlib ``zipfile`` + ``re``) used by
+Cheap heuristics (stdlib ``zipfile`` + ``re`` for docx, pypdfium2 for PDF) used by
 ``RoutingConverter`` when ``EXTRACTION_ENGINE=auto`` to decide, per document,
 whether the cheap default engine will do or whether the document needs the
 expensive vision-LLM engine.
 
-Two motivating cases, both routed to the diagram engine:
+Three motivating cases. The first two go to the diagram engine:
 
 - A Word ``.docx`` that is really a swim-lane *flowchart*: its body holds a
   handful of words while hundreds of drawing text boxes carry the real content.
@@ -16,8 +16,11 @@ Two motivating cases, both routed to the diagram engine:
   signal is "a body image large enough to be content, not a logo/icon" —
   measured from the picture's ``<wp:extent>`` display area. Header/footer logos
   are excluded for free because we read only ``word/document.xml``.
+- A PDF where text is painted over by a later opaque fill (white-box
+  correction, fake redaction): extractors keep the covered text, so route to
+  ``vision-llm``. Measured with pypdfium2 from paint order, without a render.
 
-Both signals are measured cheaply from the package XML without a full parse.
+Both docx signals are measured cheaply from the package XML without a full parse.
 
 ``classify_engine`` returns a ``RoutingDecision`` whose engine is ``None`` to
 mean "use the router's default". It never raises for routing reasons — on any
@@ -30,6 +33,7 @@ native text (vector flowchart) or ``figure`` when they're in a raster image.
 
 from __future__ import annotations
 
+import ctypes
 import logging
 import re
 import zipfile
@@ -39,6 +43,7 @@ from pathlib import Path
 from app.config import Settings
 from app.log_utils import sanitize_for_log
 from app.pipelines.docx_text import read_docx_member
+from app.pipelines.rendering import PDFIUM_LOCK
 
 log = logging.getLogger(__name__)
 
@@ -50,7 +55,8 @@ class RoutingDecision:
     ``engine`` is the engine to route to, or ``None`` to mean "use the router's
     default" (detectors don't know the router's default engine). ``signal`` is
     which heuristic fired — ``"textbox"`` (vector flowchart), ``"raster"``
-    (large embedded figure), ``"csv"`` (``.csv``/``.tsv`` extension), or
+    (large embedded figure), ``"csv"`` (``.csv``/``.tsv`` extension),
+    ``"occluded"`` (PDF text covered by a later opaque fill), or
     ``"default"`` (none). ``metrics`` carries the
     measured numbers behind the decision (textbox/body-word counts, ratio,
     image area …) so "why this engine" is inspectable downstream.
@@ -101,6 +107,15 @@ _TEXTBOX_REGION_RE = re.compile(
 )
 _TAG_RE = re.compile(r"<[^>]+>")
 
+# Fraction of a glyph's tight box that ONE later-painted opaque fill must cover
+# for the glyph to count as hidden. 0.5 ignores underline/strikethrough rules
+# (thin rects that overlap only a sliver of each glyph).
+_COVER_MIN_OVERLAP = 0.5
+# Cap on page numbers recorded in metrics (they go to every chunk's meta).
+_MAX_REPORTED_PAGES = 10
+# PDF text render modes that paint no glyphs: 3 (invisible) and 7 (clip only).
+_INVISIBLE_TEXT_MODES = (3, 7)
+
 
 def classify_engine(source: str, settings: Settings) -> RoutingDecision:
     """Full routing decision for ``source`` (engine + signal + metrics).
@@ -113,8 +128,8 @@ def classify_engine(source: str, settings: Settings) -> RoutingDecision:
         return RoutingDecision(engine="csv", signal="csv")
     if ext == ".docx":
         return _classify_docx(source, settings)
-    # PDF hook (future: scanned/image-ratio detection). Everything else passes
-    # through to the router default.
+    if ext == ".pdf":
+        return _classify_pdf(source, settings)
     return RoutingDecision(engine=None, signal="default")
 
 
@@ -278,6 +293,164 @@ def _body_word_count(document_xml: str, app_xml: str) -> int:
     body_only = _TEXTBOX_REGION_RE.sub("", document_xml)
     text = " ".join(_TAG_RE.sub("", run) for run in _WT_RE.findall(body_only))
     return len(text.split())
+
+
+def _classify_pdf(source: str, settings: Settings) -> RoutingDecision:
+    """Occlusion signal: text painted over by a later opaque fill.
+
+    Examples are a fake redaction and a white-box correction. Text extractors
+    ignore paint order and keep the covered text. The vision engine reads the
+    rendered page instead. The metrics never contain the hidden text, because
+    covered text can be secret.
+    """
+    name = sanitize_for_log(Path(source).name)
+    try:
+        with PDFIUM_LOCK:
+            page_count, hidden, pages = _scan_pdf_hidden_text(source)
+    except Exception:
+        log.debug("pdf %s: could not scan for hidden text", name, exc_info=True)
+        return RoutingDecision(engine=None, signal="default", metrics={"pdf_read": "failed"})
+    metrics: dict = {"hidden_chars": hidden, "page_count": page_count}
+    if hidden == 0:
+        return RoutingDecision(engine=None, signal="default", metrics=metrics)
+    metrics["hidden_pages"] = pages[:_MAX_REPORTED_PAGES]
+    log.debug("pdf %s: hidden-text metrics %s", name, metrics)
+    # The vision path renders only the first VISION_LLM_MAX_PAGES pages, so a
+    # longer PDF stays on the default engine.
+    if not settings.vision_llm_api_base_url:
+        skipped = "vision_llm_not_configured"
+    elif page_count > settings.vision_llm_max_pages:
+        skipped = "too_many_pages"
+    else:
+        return RoutingDecision(engine="vision-llm", signal="occluded", metrics=metrics)
+    log.warning(
+        "pdf %s: %d hidden chars on pages %s, but %s; using the default engine",
+        name,
+        hidden,
+        metrics["hidden_pages"],
+        skipped,
+    )
+    return RoutingDecision(
+        engine=None, signal="default", metrics={**metrics, "occluded_skipped": skipped}
+    )
+
+
+def _scan_pdf_hidden_text(source: str) -> tuple[int, int, list[int]]:
+    """Return (page_count, hidden_char_count, 1-based pages with hidden chars)."""
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(source)
+    try:
+        hidden, pages = 0, []
+        for index in range(len(pdf)):
+            page = pdf[index]
+            textpage = page.get_textpage()
+            try:
+                count = _page_hidden_chars(page, textpage)
+            finally:
+                textpage.close()
+                page.close()
+            if count:
+                hidden += count
+                pages.append(index + 1)
+        return len(pdf), hidden, pages
+    finally:
+        pdf.close()
+
+
+def _page_hidden_chars(page, textpage) -> int:
+    """Count the non-space glyphs that a later opaque fill covers.
+
+    One fill must cover at least ``_COVER_MIN_OVERLAP`` of the glyph box.
+    Paint order is the order of ``get_objects()``.
+    """
+    import pypdfium2.raw as pdfium_c
+
+    text_z: dict[int | None, int] = {}
+    covers: list[tuple[int, float, float, float, float]] = []
+    for z, obj in enumerate(page.get_objects()):
+        if obj.type == pdfium_c.FPDF_PAGEOBJ_TEXT:
+            # An OCR text layer is invisible and frequently lies below the scan
+            # image. It was never visible, so it is not painted-over text.
+            if pdfium_c.FPDFTextObj_GetTextRenderMode(obj.raw) not in _INVISIBLE_TEXT_MODES:
+                text_z[_addr(obj.raw)] = z
+        elif _is_opaque_cover(obj, pdfium_c):
+            covers.append((z, *obj.get_bounds()))
+    if not covers:
+        return 0
+    hidden = 0
+    for i in range(textpage.count_chars()):
+        codepoint = pdfium_c.FPDFText_GetUnicode(textpage.raw, i)
+        if codepoint == 0 or chr(codepoint).isspace():
+            continue
+        textobj = textpage.get_textobj(i)
+        z = text_z.get(_addr(textobj.raw)) if textobj is not None else None
+        if z is None:
+            continue
+        left, bottom, right, top = textpage.get_charbox(i)
+        area = (right - left) * (top - bottom)
+        if area <= 0:
+            continue
+        for cz, cl, cb, cr, ct in covers:
+            if cz <= z:
+                continue
+            width = min(right, cr) - max(left, cl)
+            height = min(top, ct) - max(bottom, cb)
+            if width > 0 and height > 0 and width * height >= _COVER_MIN_OVERLAP * area:
+                hidden += 1
+                break
+    return hidden
+
+
+def _is_opaque_cover(obj, pdfium_c) -> bool:
+    """True for an image, or for a filled rectangle whose fill alpha is 255."""
+    if obj.type == pdfium_c.FPDF_PAGEOBJ_IMAGE:
+        return True
+    if obj.type != pdfium_c.FPDF_PAGEOBJ_PATH:
+        return False
+    fill, stroke = ctypes.c_int(), ctypes.c_int()
+    if not pdfium_c.FPDFPath_GetDrawMode(obj.raw, ctypes.byref(fill), ctypes.byref(stroke)):
+        return False
+    if fill.value == pdfium_c.FPDF_FILLMODE_NONE:
+        return False
+    r, g, b, a = ctypes.c_uint(), ctypes.c_uint(), ctypes.c_uint(), ctypes.c_uint()
+    ok = pdfium_c.FPDFPageObj_GetFillColor(
+        obj.raw, ctypes.byref(r), ctypes.byref(g), ctypes.byref(b), ctypes.byref(a)
+    )
+    return bool(ok) and a.value == 255 and _is_upright_rect(obj, pdfium_c)
+
+
+def _is_upright_rect(obj, pdfium_c) -> bool:
+    """True when the path is one rectangle with sides parallel to the page axes.
+
+    ``get_bounds()`` gives a bounding box. For a curved shape (a logo, an icon),
+    the box covers glyphs that the fill does not touch.
+    """
+    count = pdfium_c.FPDFPath_CountSegments(obj.raw)
+    if not 4 <= count <= 5:
+        return False
+    points = set()
+    x, y = ctypes.c_float(), ctypes.c_float()
+    for i in range(count):
+        segment = pdfium_c.FPDFPath_GetPathSegment(obj.raw, i)
+        if pdfium_c.FPDFPathSegment_GetType(segment) == pdfium_c.FPDF_SEGMENT_BEZIERTO:
+            return False
+        pdfium_c.FPDFPathSegment_GetPoint(segment, ctypes.byref(x), ctypes.byref(y))
+        points.add((x.value, y.value))
+    m = obj.get_matrix()
+    upright = (m.b == 0 and m.c == 0) or (m.a == 0 and m.d == 0)
+    # Four different points on two x values and two y values are the 4 corners.
+    return (
+        upright
+        and len(points) == 4
+        and len({px for px, _ in points}) == 2
+        and len({py for _, py in points}) == 2
+    )
+
+
+def _addr(raw) -> int | None:
+    """Stable identity for a pdfium object handle (wrappers differ per call)."""
+    return ctypes.cast(raw, ctypes.c_void_p).value
 
 
 def docx_diagram_profile(source: str, settings: Settings) -> str:

@@ -72,7 +72,7 @@
                 }
             }
         ],
-        "./app/pipelines/kreuzberg_converter.py": [
+        "./app/pipelines/xberg_converter.py": [
             {
                 "code": "reportArgumentType",
                 "range": {
@@ -104,8 +104,8 @@
             {
                 "code": "reportCallIssue",
                 "range": {
-                    "startColumn": 56,
-                    "endColumn": 63,
+                    "startColumn": 75,
+                    "endColumn": 82,
                     "lineCount": 1
                 }
             }
