@@ -4,7 +4,7 @@ Two stages, deliberately kept out of this service's container image:
 
 - **office -> PDF** is delegated to a **Gotenberg** HTTP sidecar (headless
   LibreOffice behind a clean API), the same deployment model as the ``tika`` and
-  ``kreuzberg`` sidecars. This keeps LibreOffice — and its cold start, user
+  ``xberg`` sidecars. This keeps LibreOffice — and its cold start, user
   profile, and profile-lock concurrency traps — entirely out of this image.
 - **PDF -> PNG** is done locally with **pypdfium2** (pip-only, ships its own
   pdfium, permissive-licensed). No ``apt`` packages, no ``subprocess``.
@@ -30,7 +30,7 @@ from app.pipelines.errors import ExtractionError
 
 # Imported for its side effect: registers the OOXML/OpenDocument mimetypes the
 # slim image lacks — Gotenberg dispatches partly on the part's Content-Type.
-from app.pipelines import kreuzberg_converter  # noqa: F401  # isort: skip
+from app.pipelines import xberg_converter  # noqa: F401  # isort: skip
 
 log = logging.getLogger(__name__)
 
@@ -69,7 +69,7 @@ def office_to_pdf(
     """Convert an office document to PDF bytes via the Gotenberg sidecar.
 
     POSTs the file to ``{gotenberg_url}/forms/libreoffice/convert`` as a
-    multipart ``files`` part (mirrors ``KreuzbergRemoteConverter``'s upload).
+    multipart ``files`` part (mirrors ``XbergRemoteConverter``'s upload).
     Split ``httpx.Timeout`` so a stalled sidecar fails fast on connect.
     """
     p = Path(path)

@@ -18,7 +18,7 @@ An allow-list keeps the suffix predictable and bounded.
 from __future__ import annotations
 
 # Extensions the converters in this codebase actually dispatch on.
-# Mirrors ``KreuzbergRemoteConverter._EXTRA_TYPES`` plus common plain-text /
+# Mirrors ``XbergRemoteConverter._EXTRA_TYPES`` plus common plain-text /
 # image cases. Lowercased for comparison; the returned suffix preserves
 # the original casing so tempfile names look natural to a human grepping
 # ``/tmp``.
@@ -51,7 +51,7 @@ _ALLOWED_EXTENSIONS: frozenset[str] = frozenset(
         ".json",
         # eBooks
         ".epub",
-        # Images (OCR via Tika / Kreuzberg)
+        # Images (OCR via Tika / Xberg)
         ".jpg",
         ".jpeg",
         ".png",

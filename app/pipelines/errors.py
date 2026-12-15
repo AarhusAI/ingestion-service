@@ -17,7 +17,7 @@ from __future__ import annotations
 
 
 class ExtractionError(Exception):
-    """Extraction stage failed (Kreuzberg sidecar, pypdf, vision-llm, etc.)."""
+    """Extraction stage failed (Xberg sidecar, pypdf, vision-llm, etc.)."""
 
 
 class EmbeddingError(Exception):

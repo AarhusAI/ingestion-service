@@ -10,7 +10,7 @@ Markdown. The instructions vary by **profile** (``app/pipelines/vision_profiles.
 full-page transcription), or ``ocr`` (plain scanned-text). The profile is the
 engine default (``VISION_LLM_PROFILE``) unless ``run(profile=…)`` overrides it.
 
-Lives next to ``KreuzbergRemoteConverter`` and follows the same shape: a
+Lives next to ``XbergRemoteConverter`` and follows the same shape: a
 ``@component`` with ``run(sources, meta) -> {"documents": [...]}``, a split
 ``httpx.Timeout``, ``ExtractionError`` on every failure (so the route-layer
 classifier maps it to ``EXTRACTION_FAILED``), and the

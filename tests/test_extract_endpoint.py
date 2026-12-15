@@ -29,7 +29,7 @@ async def test_extract_happy_path_uses_configured_engine(client, api_headers):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] is True
-    assert body["engine"] == "kreuzberg"  # pinned by tests/conftest.py
+    assert body["engine"] == "xberg"  # pinned by tests/conftest.py
     assert body["documents"] == [{"content": "# Heading\n...", "meta": {"page": 1}}]
     # engine_override stays None when client omits the field
     _, kwargs = build_mock.call_args
@@ -71,10 +71,10 @@ async def test_extract_unknown_engine_returns_400(client, api_headers):
     assert "banana" in detail["error"]
 
 
-async def test_extract_kreuzberg_engine_is_accepted(client, api_headers):
+async def test_extract_xberg_engine_is_accepted(client, api_headers):
     """Regression guard: the route-layer ``_SUPPORTED_ENGINES`` whitelist must
-    include ``kreuzberg``. Forgetting this returned 400 INVALID_REQUEST with
-    ``Unknown engine='kreuzberg' (supported: docling | pypdf |
+    include ``xberg``. Forgetting this returned 400 INVALID_REQUEST with
+    ``Unknown engine='xberg' (supported: docling | pypdf |
     unstructured)`` even though the factory was wired correctly."""
     fake_converter = MagicMock()
     fake_converter.run.return_value = {"documents": [_fake_doc("ok")]}
@@ -83,13 +83,13 @@ async def test_extract_kreuzberg_engine_is_accepted(client, api_headers):
         response = await client.post(
             "/api/v1/extract",
             files={"file": ("a.txt", BytesIO(b"hello"), "text/plain")},
-            data={"engine": "kreuzberg"},
+            data={"engine": "xberg"},
             headers=api_headers,
         )
     assert response.status_code == 200
-    assert response.json()["engine"] == "kreuzberg"
+    assert response.json()["engine"] == "xberg"
     _, kwargs = build_mock.call_args
-    assert kwargs["engine_override"] == "kreuzberg"
+    assert kwargs["engine_override"] == "xberg"
 
 
 async def test_extract_vision_llm_engine_is_accepted(client, api_headers):
@@ -188,7 +188,7 @@ async def test_extract_missing_file_returns_400(client, api_headers):
 
 async def test_extract_converter_failure_returns_500_extraction_failed(client, api_headers):
     fake_converter = MagicMock()
-    fake_converter.run.side_effect = RuntimeError("kreuzberg unreachable")
+    fake_converter.run.side_effect = RuntimeError("xberg unreachable")
 
     with patch("app.routes.extract.build_converter", return_value=fake_converter):
         response = await client.post(

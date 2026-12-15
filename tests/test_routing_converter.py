@@ -22,7 +22,7 @@ def _settings(**overrides) -> Settings:
     base = {
         "api_key": "a" * 32,
         "extraction_engine": "auto",
-        "extraction_router_default": "kreuzberg",
+        "extraction_router_default": "xberg",
         "extraction_router_diagram_engine": "vision-llm",
         # Pin the profile too — the diagram-profile assertions must not inherit a
         # deployment's EXTRACTION_ROUTER_DIAGRAM_PROFILE (e.g. diagram-topology).
@@ -34,7 +34,7 @@ def _settings(**overrides) -> Settings:
 
 def _fakes():
     """Return (default, vision) converter mocks + a build_converter side_effect."""
-    default = MagicMock(name="kreuzberg")
+    default = MagicMock(name="xberg")
     vision = MagicMock(name="vision")
     # the default engine has no profile concept; vision does. Set explicitly so
     # the router's `getattr(conv, "accepts_profile", False)` guard is deterministic
@@ -46,7 +46,7 @@ def _fakes():
 
     def build(_s, engine_override=""):
         return {
-            "kreuzberg": default,
+            "xberg": default,
             "vision-llm": vision,
             "csv": MagicMock(accepts_profile=False),
         }[engine_override]
@@ -72,7 +72,7 @@ def test_routes_diagram_doc_to_diagram_engine():
 
 
 def test_routes_to_hybrid_diagram_engine_and_forwards_profile():
-    default = MagicMock(name="kreuzberg")
+    default = MagicMock(name="xberg")
     hybrid = MagicMock(name="hybrid")
     default.accepts_profile = False
     hybrid.accepts_profile = True
@@ -81,7 +81,7 @@ def test_routes_to_hybrid_diagram_engine_and_forwards_profile():
 
     def build(_s, engine_override=""):
         return {
-            "kreuzberg": default,
+            "xberg": default,
             "hybrid-diagram": hybrid,
             "vision-llm": MagicMock(accepts_profile=True),
             "csv": MagicMock(accepts_profile=False),
@@ -161,7 +161,7 @@ def test_warm_up_skips_converters_without_warm_up():
     plain = object()  # no warm_up attribute
 
     def build(_s, engine_override=""):
-        return {"kreuzberg": plain, "vision-llm": vision, "csv": MagicMock(accepts_profile=False)}[
+        return {"xberg": plain, "vision-llm": vision, "csv": MagicMock(accepts_profile=False)}[
             engine_override
         ]
 
@@ -247,14 +247,14 @@ def test_profile_not_passed_to_non_profile_aware_diagram_engine():
 
     def build(_s, engine_override=""):
         return {
-            "kreuzberg": default,
+            "xberg": default,
             "docling": plain,
             "vision-llm": MagicMock(accepts_profile=True),
             "csv": MagicMock(accepts_profile=False),
         }[engine_override]
 
     s = _settings(
-        extraction_router_default="kreuzberg",
+        extraction_router_default="xberg",
         extraction_router_diagram_engine="docling",
     )
     with (

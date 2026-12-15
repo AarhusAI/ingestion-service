@@ -1,7 +1,7 @@
 """Document converter factory.
 
 Selects a Haystack converter based on ``EXTRACTION_ENGINE``. ``pypdf`` and
-``kreuzberg`` ship in the day-one image — ``kreuzberg`` runs as an external
+``xberg`` ship in the day-one image — ``xberg`` runs as an external
 HTTP sidecar, ``pypdf`` is in-process. ``docling`` and ``unstructured`` are
 wired but their (heavy) deps are deliberately not in pyproject.toml — they
 will raise a clear ``ImportError`` at startup if selected without the dep
@@ -63,18 +63,18 @@ def build_converter(settings: Settings, engine_override: str | None = None):
             ) from exc
         return UnstructuredFileConverter()
 
-    if engine == "kreuzberg":
-        # Custom HTTP wrapper around the goldziher/kreuzberg sidecar. Lives in
+    if engine == "xberg":
+        # Custom HTTP wrapper around the ghcr.io/xberg-io/xberg sidecar. Lives in
         # our own code (no third-party haystack integration) so the dep is
         # just httpx, which is already required.
-        from app.pipelines.kreuzberg_converter import KreuzbergRemoteConverter
+        from app.pipelines.xberg_converter import XbergRemoteConverter
 
-        return KreuzbergRemoteConverter(
-            kreuzberg_url=settings.kreuzberg_url,
-            connect_timeout=settings.kreuzberg_connect_timeout,
-            read_timeout=settings.kreuzberg_read_timeout,
-            verify=settings.kreuzberg_tls_verify,
-            min_table_columns=settings.kreuzberg_min_table_columns,
+        return XbergRemoteConverter(
+            xberg_url=settings.xberg_url,
+            connect_timeout=settings.xberg_connect_timeout,
+            read_timeout=settings.xberg_read_timeout,
+            verify=settings.xberg_tls_verify,
+            min_table_columns=settings.xberg_min_table_columns,
         )
 
     if engine == "vision-llm":
@@ -119,6 +119,6 @@ def build_converter(settings: Settings, engine_override: str | None = None):
 
     raise ValueError(
         f"Unknown EXTRACTION_ENGINE={engine!r} "
-        "(supported: pypdf | docling | unstructured | kreuzberg | "
+        "(supported: pypdf | docling | unstructured | xberg | "
         "vision-llm | hybrid-diagram | csv)"
     )

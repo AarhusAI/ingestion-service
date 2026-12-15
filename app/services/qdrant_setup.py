@@ -44,7 +44,7 @@ def ensure_payload_indexes() -> None:
     # - meta.collection_name: the tenant index the multitenancy HNSW keys off.
     # - meta.collection_type: admin queries; not used for retrieval filtering.
     # - meta.languages: ISO 639-1 codes from converter language detection
-    #   (Kreuzberg's ``detected_languages``). KEYWORD on a list-valued field
+    #   (Xberg's ``detected_languages``). KEYWORD on a list-valued field
     #   supports MatchAny — perfect for "any of these languages". No consumer
     #   yet on the retrieval-agent side, but adding the index now means new
     #   ingests are searchable as soon as the filter call site lands.

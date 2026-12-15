@@ -20,7 +20,7 @@ _BASE = {
 @pytest.mark.parametrize(
     "field",
     [
-        "kreuzberg_url",
+        "xberg_url",
         "vision_llm_api_base_url",
         "gotenberg_url",
         "qdrant_uri",
@@ -38,7 +38,7 @@ def test_url_validator_rejects_bad_scheme(field):
 @pytest.mark.parametrize(
     "field",
     [
-        "kreuzberg_url",
+        "xberg_url",
         "vision_llm_api_base_url",
         "gotenberg_url",
         "qdrant_uri",
@@ -47,7 +47,7 @@ def test_url_validator_rejects_bad_scheme(field):
 )
 def test_url_validator_accepts_http_and_https(field):
     """http:// and https:// both pass."""
-    for ok in ("http://kreuzberg:8000", "https://api.example.com/v1"):
+    for ok in ("http://xberg:8000", "https://api.example.com/v1"):
         Settings(_env_file=None, **{**_BASE, field: ok})
 
 
@@ -61,14 +61,14 @@ def test_url_validator_allows_empty_for_optional_endpoints():
 def test_url_validator_rejects_missing_scheme():
     """Bare hostnames without a scheme are rejected (no implicit http://)."""
     with pytest.raises(ValidationError, match="http://"):
-        Settings(_env_file=None, **{**_BASE, "kreuzberg_url": "kreuzberg:8000"})
+        Settings(_env_file=None, **{**_BASE, "xberg_url": "xberg:8000"})
 
 
 # ----- Routing engine-name validator (EXTRACTION_ENGINE=auto) -----
 
 
 def test_auto_mode_accepts_known_router_engines():
-    """auto mode with the default kreuzberg/hybrid-diagram engines validates fine."""
+    """auto mode with the default xberg/hybrid-diagram engines validates fine."""
     Settings(_env_file=None, **{**_BASE, "extraction_engine": "auto"})
 
 
