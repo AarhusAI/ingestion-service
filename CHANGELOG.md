@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog], and this project adheres to [Semantic
 
 ## [Unreleased]
 
+## [0.0.12] - 2026-12-15
+
 - **Breaking:** the extraction sidecar is now Xberg (`ghcr.io/xberg-io/xberg:1.5.5-core`), the new name of
   Kreuzberg. The engine value `kreuzberg` is now `xberg` (`EXTRACTION_ENGINE`, `EXTRACTION_ROUTER_DEFAULT`, the
   `engine` form field of `/extract`). `KREUZBERG_URL`, `KREUZBERG_CONNECT_TIMEOUT`, `KREUZBERG_READ_TIMEOUT`,
