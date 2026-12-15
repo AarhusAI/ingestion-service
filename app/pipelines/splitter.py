@@ -9,8 +9,8 @@ a 440-word chunk in dense Danish prose can easily blow past e5-large's
 512-token cap once the ``passage: `` prefix is prepended. Markdown mode
 splits on heading boundaries first and token-packs each section, so the
 embeddings line up with logical document structure when the converter
-emits Markdown (Docling natively; Xberg + table-rendering as a
-follow-up). Heading hierarchy is preserved per chunk as ``meta.headers``.
+emits Markdown (Docling natively; Xberg for its appended ``## Tables``
+section). Heading hierarchy is preserved per chunk as ``meta.headers``.
 
 Both HF-aware modes size chunks against what the *embedder sends*, not just
 the chunk text: ``EMBEDDING_PREFIX_DOC``, the heading breadcrumb, and the

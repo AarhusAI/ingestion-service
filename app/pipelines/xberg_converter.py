@@ -64,9 +64,9 @@ class XbergRemoteConverter:
 
     One Document per source — matches the standard Haystack converter output
     shape, so the rest of the pipeline (splitter → embedder → writer) is unchanged.
-    Auto-extracted Xberg metadata (title, author, page_count, …) is
-    intentionally dropped for v1; the pipeline meta passed in by the caller
-    is the source of truth for Qdrant payload.
+    A small set of Xberg document metadata (see ``_doc_meta_from_payload``)
+    goes into the Document meta. The pipeline meta from the caller has
+    priority on a collision.
     """
 
     def __init__(

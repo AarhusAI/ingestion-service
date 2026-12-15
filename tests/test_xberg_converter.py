@@ -39,8 +39,8 @@ def test_run_happy_path(tmp_source):
 
     assert len(out) == 1
     assert out[0].content == "hello world"
-    # Pipeline meta passes through verbatim; auto-extracted xberg metadata
-    # is intentionally dropped for v1.
+    # Pipeline meta passes through verbatim. This response adds no xberg
+    # metadata from the whitelist.
     assert out[0].meta == {"file_id": "abc"}
 
 

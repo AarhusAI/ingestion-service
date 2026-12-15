@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog], and this project adheres to [Semantic
   Kreuzberg. The engine value `kreuzberg` is now `xberg` (`EXTRACTION_ENGINE`, `EXTRACTION_ROUTER_DEFAULT`, the
   `engine` form field of `/extract`). `KREUZBERG_URL`, `KREUZBERG_CONNECT_TIMEOUT`, `KREUZBERG_READ_TIMEOUT`,
   `KREUZBERG_TLS_VERIFY` and `KREUZBERG_MIN_TABLE_COLUMNS` are now `XBERG_*`. The old names are ignored.
-- The sidecar must start with `XBERG_API_TOKEN` or `XBERG_ALLOW_UNAUTHENTICATED=true`. The service sends no token.
+- Start the sidecar with `XBERG_ALLOW_UNAUTHENTICATED=true`. The service sends no token, so a sidecar that has only
+  `XBERG_API_TOKEN` rejects each extraction with HTTP 401 (`EXTRACTION_FAILED`).
 - Reindex after the upgrade. Old points keep `extraction_engine: "kreuzberg"` and text from the old extractor.
 
 ## [0.0.11] - 2026-12-14

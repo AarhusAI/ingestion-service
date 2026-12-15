@@ -50,7 +50,7 @@ flowchart LR
         PIPE["Haystack indexing pipeline"]
     end
     MINIO[("MinIO<br/>bucket: openwebui")]
-    KRZ["xberg sidecar"]
+    XBERG["xberg sidecar"]
     GOT["gotenberg sidecar"]
     EMB["embed.itkdev.dk<br/>(e5-large dense)"]
     QDR[("Qdrant<br/>index: ingestion_files")]
@@ -58,7 +58,7 @@ flowchart LR
     OWUI -->|"PUT (Bearer, 900s)<br/>JSON: s3_bucket/s3_key"| ROUTE
     ROUTE -->|"fetch file from S3"| MINIO
     ROUTE --> PIPE
-    PIPE -->|"extract (default route)"| KRZ
+    PIPE -->|"extract (default route)"| XBERG
     PIPE -.->|"extract (diagram route):<br/>office→PDF→PNG"| GOT
     PIPE -->|"dense embeddings"| EMB
     PIPE -->|"write points"| QDR
@@ -161,13 +161,13 @@ flowchart TD
     RAS -->|yes| DIAGR["engine = hybrid-diagram<br/>signal = raster<br/>profile = figure"]
     RAS -->|no| DEF
 
-    DEF --> KRZ["route → EXTRACTION_ROUTER_DEFAULT<br/>= xberg"]
+    DEF --> XBERG["route → EXTRACTION_ROUTER_DEFAULT<br/>= xberg"]
     DIAG --> HYB["route → hybrid-diagram"]
     DIAGR --> HYB
     CSV --> STAMP
     VIS --> STAMP
 
-    KRZ --> STAMP["stamp meta.extraction_engine<br/>+ meta.extraction_route<br/>{signal, ...metrics}"]
+    XBERG --> STAMP["stamp meta.extraction_engine<br/>+ meta.extraction_route<br/>{signal, ...metrics}"]
     HYB --> STAMP
     STAMP --> LOG["surfaced 3 ways:<br/>INFO log 'routing X -> engine=…'<br/>response.extraction<br/>meta on every chunk"]
     EXT -.->|"yes, but a zip member<br/>declares > 50 MB"| FAIL["ExtractionError →<br/>EXTRACTION_FAILED"]
